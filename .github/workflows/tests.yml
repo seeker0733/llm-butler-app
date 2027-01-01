@@ -6,8 +6,6 @@ on:
 
 jobs:
   flutter-test:
-    # Flutter 项目落地（pubspec.yaml 出现）后自动启用
-    if: ${{ hashFiles('pubspec.yaml') != '' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
