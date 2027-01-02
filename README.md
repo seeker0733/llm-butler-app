@@ -25,6 +25,9 @@ lib/
 │   │   ├── api_client.dart         # HTTP 接口封装（可注入传输，错误映射中文）
 │   │   └── device_identity.dart    # /v1/me 响应解析（角色 / 身份块）
 │   ├── binding/binding_flow.dart   # 绑定审批状态机：提交→轮询→一次性领取
+│   ├── status/
+│   │   ├── host_status.dart        # /v1/status 解析（结论层 + 技术指标 + 身份块）
+│   │   └── connection_controller.dart # 连接状态中枢：端点/链路/主机/视觉能力
 │   ├── secure/
 │   │   ├── secure_store.dart       # Keychain / Keystore 安全存储抽象
 │   │   └── token_vault.dart        # 设备令牌保险库（注册表不落明文）
@@ -34,6 +37,9 @@ lib/
 │       ├── backoff.dart            # 1s→30s 指数退避
 │       ├── link_monitor.dart       # 心跳监视器：RTT 采样、断线重试、立即重探
 │       └── endpoint_store.dart     # 端点注册表持久化
+├── features/
+│   ├── home/home_page.dart         # 首页：状态卡片（双层渐进披露）+ 视觉门禁
+│   └── bind/bind_dialog.dart       # 绑定对话框（粘贴连接串，申请码走审批流）
 └── main.dart
 ```
 

@@ -1,0 +1,184 @@
+/// 连接控制器：App 级状态中枢（端点、链路、主机状态、视觉能力）。
+///
+/// UI 只依赖本类：监听变更 → 读取结论层 / 技术指标 / 视觉门禁。
+/// 依赖全部可注入（store / api / prober），测试用假传输。
+library;
+
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
+
+import '../api/api_client.dart';
+import '../binding/binding_flow.dart';
+import '../models/endpoint.dart';
+import '../network/endpoint_store.dart';
+import '../network/link_monitor.dart';
+import '../network/prober.dart';
+import '../protocol/connect_string.dart';
+import 'host_status.dart';
+
+class ConnectionController extends ChangeNotifier {
+  ConnectionController({
+    required this.store,
+    required this.api,
+    required this.prober,
+  });
+
+  final EndpointStore store;
+  final ApiClient api;
+  final Prober prober;
+
+  Endpoint? _endpoint;
+  LinkMonitor? _monitor;
+  HostStatus? _host;
+  BindingFlow? _bindFlow;
+
+  Endpoint? get endpoint => _endpoint;
+  LinkStatus get link => _monitor?.status.value ?? const LinkStatus.unknown();
+  HostStatus? get host => _host;
+  BindingFlow? get bindFlow => _bindFlow;
+
+  /// 视觉能力：true=可用 / false=未启用 / null=未知（未连接、被拒或模型未就绪）。
+  bool? get vision =>
+      link.state == LinkState.ok ? _host?.details.vision : null;
+
+  bool get visionReady => vision == true;
+
+  /// 拍照/发图入口灰化原因（可用时为 null）。
+  String? get visionBlockReason {
+    switch (link.state) {
+      case LinkState.unknown:
+        return '尚未连接主机';
+      case LinkState.down:
+        return '未连接主机，暂不能发图';
+      case LinkState.denied:
+        return '等待主机所有者批准，暂不能发图';
+      case LinkState.ok:
+        final h = _host;
+        if (h == null) return '主机状态读取失败，暂不能发图';
+        if (h.details.vision == true) return null;
+        if (h.details.vision == false) return '当前模型未启用视觉，暂不能发图';
+        return '主机模型未就绪，无法探测视觉能力';
+    }
+  }
+
+  /// 结论层主句（一行中文结论）。
+  String get conclusionTitle {
+    switch (link.state) {
+      case LinkState.unknown:
+        return '尚未连接主机';
+      case LinkState.down:
+        return '暂时连不上主机';
+      case LinkState.denied:
+        return '主机已连通，但尚未获准访问';
+      case LinkState.ok:
+        final h = _host;
+        if (h == null || h.summary.isEmpty) return '已连接主机';
+        return h.summary.first;
+    }
+  }
+
+  /// 结论层副句（补充信息，可为空）。
+  String? get conclusionDetail {
+    switch (link.state) {
+      case LinkState.unknown:
+        return null;
+      case LinkState.down:
+        final t = link.lastOkAt;
+        final when = t == null
+            ? ''
+            : '上次正常 ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} · ';
+        final why = link.lastError == null ? '' : '（${link.lastError}）';
+        return '$when正在自动重试$why';
+      case LinkState.denied:
+        return link.lastError ?? '等待主机所有者批准';
+      case LinkState.ok:
+        final h = _host;
+        if (h == null || h.summary.length < 2) return null;
+        return h.summary.skip(1).join(' · ');
+    }
+  }
+
+  /// 启动：读取当前端点并开始监视。
+  Future<void> init() async {
+    final ep = await store.current();
+    if (ep != null) await _startFor(ep);
+  }
+
+  /// 立即重探（手动刷新 / 网络切换）。
+  Future<void> refresh() async {
+    await _monitor?.probeNow();
+  }
+
+  Future<void> _startFor(Endpoint ep) async {
+    _endpoint = ep;
+    _host = null;
+    _monitor?.status.removeListener(_onLink);
+    _monitor?.dispose();
+    final m = LinkMonitor(prober: prober);
+    _monitor = m;
+    m.status.addListener(_onLink);
+    m.start(ep);
+    notifyListeners();
+  }
+
+  void _onLink() {
+    final st = _monitor?.status.value;
+    if (st != null && st.state == LinkState.ok) {
+      _host = HostStatus.tryParse(st.statusPayload);
+    }
+    // 断线时保留上次已知的 host（技术指标可回看，结论层以链路状态为准）
+    notifyListeners();
+  }
+
+  /// 解绑当前端点：清注册表 + 保险库 + 停止监视。
+  Future<void> unbind() async {
+    final ep = _endpoint;
+    if (ep != null) await store.remove(ep.key);
+    _endpoint = null;
+    _host = null;
+    _monitor?.status.removeListener(_onLink);
+    _monitor?.dispose();
+    _monitor = null;
+    notifyListeners();
+  }
+
+  /// 从连接串绑定：
+  /// - 直签令牌模式：直接落库并开始监视，返回 null（无需等待）；
+  /// - 申请码模式：启动 [BindingFlow]（提交 + 轮询），批准领取后自动切换；
+  ///   连接串非法抛 [ConnectStringException]。
+  Future<BindingFlow?> bindFromString(String raw, {String? label}) async {
+    final info = parseConnectString(raw);
+    final ep = info.toEndpoint();
+    if (info.mode == 'token') {
+      await store.put(ep);
+      await store.setCurrent(ep.key);
+      await _startFor(ep);
+      return null;
+    }
+    _bindFlow?.dispose();
+    final flow = BindingFlow(
+      api: api,
+      store: store,
+      platform: Platform.operatingSystem,
+      deviceLabel: label ?? '我的手机',
+    );
+    _bindFlow = flow;
+    flow.status.addListener(() {
+      if (flow.status.value.phase == BindingPhase.bound) {
+        final bound = flow.status.value.endpoint!;
+        store.setCurrent(bound.key).then((_) => _startFor(bound));
+      }
+    });
+    await flow.start(ep, label: label);
+    return flow;
+  }
+
+  @override
+  void dispose() {
+    _bindFlow?.dispose();
+    _monitor?.status.removeListener(_onLink);
+    _monitor?.dispose();
+    super.dispose();
+  }
+}
