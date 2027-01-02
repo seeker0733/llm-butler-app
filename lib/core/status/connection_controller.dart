@@ -4,11 +4,13 @@
 /// 依赖全部可注入（store / api / prober），测试用假传输。
 library;
 
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 
 import '../api/api_client.dart';
+import '../api/device_identity.dart';
 import '../binding/binding_flow.dart';
 import '../models/endpoint.dart';
 import '../network/endpoint_store.dart';
@@ -32,11 +34,17 @@ class ConnectionController extends ChangeNotifier {
   LinkMonitor? _monitor;
   HostStatus? _host;
   BindingFlow? _bindFlow;
+  DeviceIdentity? _identity;
+  bool _identityFetching = false;
 
   Endpoint? get endpoint => _endpoint;
   LinkStatus get link => _monitor?.status.value ?? const LinkStatus.unknown();
   HostStatus? get host => _host;
   BindingFlow? get bindFlow => _bindFlow;
+
+  /// 设备自身身份（`/v1/me`）；角色决定管理入口显隐。
+  DeviceIdentity? get identity => _identity;
+  bool get isAdmin => _identity?.role == 'admin';
 
   /// 视觉能力：true=可用 / false=未启用 / null=未知（未连接、被拒或模型未就绪）。
   bool? get vision =>
@@ -105,14 +113,23 @@ class ConnectionController extends ChangeNotifier {
     if (ep != null) await _startFor(ep);
   }
 
-  /// 立即重探（手动刷新 / 网络切换）。
+  /// 立即重探（手动刷新 / 网络切换）；同时刷新自身角色（owner 可能已调整）。
   Future<void> refresh() async {
+    _identity = null;
     await _monitor?.probeNow();
+  }
+
+  /// 切换到注册表中的另一个端点（多主机聚合视图用）。
+  Future<void> switchEndpoint(Endpoint ep) async {
+    if (_endpoint?.key == ep.key) return;
+    await store.setCurrent(ep.key);
+    await _startFor(ep);
   }
 
   Future<void> _startFor(Endpoint ep) async {
     _endpoint = ep;
     _host = null;
+    _identity = null;
     _monitor?.status.removeListener(_onLink);
     _monitor?.dispose();
     final m = LinkMonitor(prober: prober);
@@ -126,9 +143,30 @@ class ConnectionController extends ChangeNotifier {
     final st = _monitor?.status.value;
     if (st != null && st.state == LinkState.ok) {
       _host = HostStatus.tryParse(st.statusPayload);
+      if (_identity == null) unawaited(_fetchIdentity());
     }
     // 断线时保留上次已知的 host（技术指标可回看，结论层以链路状态为准）
     notifyListeners();
+  }
+
+  Future<void> _fetchIdentity() async {
+    final ep = _endpoint;
+    if (ep == null || _identityFetching) return;
+    _identityFetching = true;
+    try {
+      final base = ep.primary!.url.replaceAll(RegExp(r'/+$'), '');
+      final j = await api.getJson('$base/v1/me', bearer: ep.token);
+      if (_endpoint?.key == ep.key) {
+        _identity = DeviceIdentity.fromJson(j);
+        notifyListeners();
+      }
+    } on ApiException {
+      // 未授权 / 网络问题：保持未知角色（不显示管理入口），不影响主流程
+    } catch (_) {
+      // 忽略解析异常
+    } finally {
+      _identityFetching = false;
+    }
   }
 
   /// 解绑当前端点：清注册表 + 保险库 + 停止监视。
@@ -137,6 +175,7 @@ class ConnectionController extends ChangeNotifier {
     if (ep != null) await store.remove(ep.key);
     _endpoint = null;
     _host = null;
+    _identity = null;
     _monitor?.status.removeListener(_onLink);
     _monitor?.dispose();
     _monitor = null;

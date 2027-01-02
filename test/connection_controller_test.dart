@@ -4,6 +4,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:llm_butler_app/core/api/api_client.dart';
 import 'package:llm_butler_app/core/binding/binding_flow.dart';
+import 'package:llm_butler_app/core/models/endpoint.dart';
 import 'package:llm_butler_app/core/network/endpoint_store.dart';
 import 'package:llm_butler_app/core/network/link_monitor.dart';
 import 'package:llm_butler_app/core/network/prober.dart';
@@ -177,6 +178,127 @@ void main() {
       c.dispose();
     });
   });
+
+  group('角色识别（/v1/me）与端点切换', () {
+    test('连接成功且 /v1/me 为 admin → isAdmin 为 true', () {
+      fakeAsync((async) {
+        final c = _controllerWithMe(
+          async,
+          '{"id": "d-1", "role": "admin", "status": "active", "host_id": "h-1"}',
+        );
+        expect(c.link.state, LinkState.ok);
+        expect(c.identity, isNotNull);
+        expect(c.identity!.role, 'admin');
+        expect(c.isAdmin, isTrue);
+        c.dispose();
+      });
+    });
+
+    test('普通设备角色 → isAdmin 为 false', () {
+      fakeAsync((async) {
+        final c = _controllerWithMe(
+          async,
+          '{"id": "d-2", "role": "device", "status": "active"}',
+        );
+        expect(c.identity!.role, 'device');
+        expect(c.isAdmin, isFalse);
+        c.dispose();
+      });
+    });
+
+    test('/v1/me 失败（401）→ 身份未知、不显示管理入口、不影响连接', () {
+      fakeAsync((async) {
+        final c = _controllerWithMe(async, '{"error": "未授权"}', status: 401);
+        expect(c.link.state, LinkState.ok);
+        expect(c.identity, isNull);
+        expect(c.isAdmin, isFalse);
+        c.dispose();
+      });
+    });
+
+    test('refresh 会重新拉取自身角色', () {
+      fakeAsync((async) {
+        final c = _controllerWithMe(
+          async,
+          '{"id": "d-1", "role": "admin", "status": "active"}',
+        );
+        final t = c.api.transport as ScriptedTransport;
+        final before = t.calls.length;
+        expect(c.isAdmin, isTrue);
+        unawaited(c.refresh());
+        async.flushMicrotasks();
+        expect(c.isAdmin, isTrue);
+        expect(t.calls.length, greaterThan(before), reason: 'refresh 后重新调用 /v1/me');
+        c.dispose();
+      });
+    });
+
+    test('switchEndpoint：切换当前端点、更新注册表当前键并重新探测', () {
+      fakeAsync((async) {
+        final store = EndpointStore(vault: TokenVault(MemorySecureStore()));
+        final e1 = ep(['http://192.168.1.5:8090']);
+        final e2 = Endpoint(
+          key: '192.168.1.5:8091',
+          token: 'tk2',
+          mode: 'token',
+          hostId: 'h',
+          hostName: 'mbp',
+          instanceId: 'i-2',
+          name: '代码',
+          addresses: [EndpointAddress.parse('http://192.168.1.5:8091')!],
+        );
+        unawaited(store.put(e1).then((_) => store.put(e2)));
+        unawaited(store.setCurrent(e1.key));
+        async.flushMicrotasks();
+
+        final c = ConnectionController(
+          store: store,
+          api: ApiClient(
+              transport: ScriptedTransport([const ApiHttpResponse(200, '{}')])),
+          prober: Prober(transport: FakeTransport([okResult()])),
+        );
+        unawaited(c.init());
+        async.flushMicrotasks();
+        expect(c.endpoint!.key, e1.key);
+
+        unawaited(c.switchEndpoint(e2));
+        async.flushMicrotasks();
+        expect(c.endpoint!.key, e2.key);
+        expect(c.endpoint!.name, '代码');
+        expect(c.link.state, LinkState.ok);
+        String? cur;
+        unawaited(store.currentKey().then((k) => cur = k));
+        async.flushMicrotasks();
+        expect(cur, e2.key);
+
+        // 解绑后回到未绑定状态，身份清空
+        unawaited(c.unbind());
+        async.flushMicrotasks();
+        expect(c.endpoint, isNull);
+        expect(c.identity, isNull);
+        expect(c.isAdmin, isFalse);
+        c.dispose();
+      });
+    });
+  });
+}
+
+/// 预置已绑定端点 + 可脚本化 `/v1/me` 响应的控制器。
+ConnectionController _controllerWithMe(FakeAsync async, String meBody,
+    {int status = 200}) {
+  final store = EndpointStore(vault: TokenVault(MemorySecureStore()));
+  final e = ep(['http://192.168.1.5:8090']);
+  unawaited(store.put(e).then((_) => store.setCurrent(e.key)));
+  async.flushMicrotasks();
+  final c = ConnectionController(
+    store: store,
+    api: ApiClient(
+        transport: ScriptedTransport([ApiHttpResponse(status, meBody)])),
+    prober: Prober(transport: FakeTransport([okResult()])),
+  );
+  unawaited(c.init());
+  async.flushMicrotasks();
+  return c;
 }
 
 /// 预置已绑定端点并初始化控制器。

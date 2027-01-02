@@ -6,6 +6,8 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/admin/admin_api.dart';
+import '../../core/admin/admin_controller.dart';
 import '../../core/chat/chat_controller.dart';
 import '../../core/chat/chat_transport.dart';
 import '../../core/network/link_monitor.dart';
@@ -13,19 +15,31 @@ import '../../core/network/link_type.dart';
 import '../../core/secure/secure_store.dart';
 import '../../core/status/connection_controller.dart';
 import '../../core/store/session_store.dart';
+import '../admin/admin_page.dart';
 import '../bind/bind_dialog.dart';
 import '../chat/chat_page.dart';
 
 typedef ChatPageBuilder = Widget Function(
     BuildContext context, ConnectionController controller);
 
+typedef AdminPageBuilder = Widget Function(
+    BuildContext context, ConnectionController controller);
+
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.controller, this.chatPageBuilder});
+  const HomePage({
+    super.key,
+    required this.controller,
+    this.chatPageBuilder,
+    this.adminPageBuilder,
+  });
 
   final ConnectionController controller;
 
   /// 测试注入用：自定义对话页构造；默认装配真实传输与加密会话存储。
   final ChatPageBuilder? chatPageBuilder;
+
+  /// 测试注入用：自定义管理页构造；默认装配真实管理接口。
+  final AdminPageBuilder? adminPageBuilder;
 
   void _openChat(BuildContext context) {
     final ep = controller.endpoint;
@@ -45,6 +59,26 @@ class HomePage extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
+  void _openAdmin(BuildContext context) {
+    final ep = controller.endpoint;
+    if (ep == null) return;
+    final page = adminPageBuilder?.call(context, controller) ??
+        AdminPage(
+          currentKey: ep.key,
+          controller: AdminController(
+            api: AdminApi(controller.api,
+                baseUrl: ep.primary!.url, token: ep.token),
+            store: controller.store,
+            prober: controller.prober,
+          ),
+          onSwitchEndpoint: (e) async {
+            await controller.switchEndpoint(e);
+            if (context.mounted) Navigator.of(context).maybePop();
+          },
+        );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -55,6 +89,13 @@ class HomePage extends StatelessWidget {
           appBar: AppBar(
             title: const Text('llm-butler'),
             actions: [
+              if (ep != null && controller.isAdmin)
+                IconButton(
+                  key: const Key('admin-open-btn'),
+                  tooltip: '管理',
+                  icon: const Icon(Icons.admin_panel_settings_outlined),
+                  onPressed: () => _openAdmin(context),
+                ),
               if (ep != null)
                 IconButton(
                   key: const Key('chat-open-btn'),

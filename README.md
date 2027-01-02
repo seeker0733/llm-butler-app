@@ -30,6 +30,9 @@ lib/
 │   │   ├── think_splitter.dart     # 思考标签增量拆分（跨块边界处理）
 │   │   └── chat_controller.dart    # 对话状态机：流式/停止/完整性判定/整条重试/持久化
 │   ├── store/session_store.dart    # 会话加密存储（AES-256-GCM，密钥在安全存储）
+│   ├── admin/
+│   │   ├── admin_api.dart          # /admin/* 接口封装（设备/申请/审批/踢人/状态）
+│   │   └── admin_controller.dart   # 管理状态 + 多主机聚合视图（按 host_id 分组）
 │   ├── status/
 │   │   ├── host_status.dart        # /v1/status 解析（结论层 + 技术指标 + 身份块）
 │   │   └── connection_controller.dart # 连接状态中枢：端点/链路/主机/视觉能力
@@ -45,7 +48,8 @@ lib/
 ├── features/
 │   ├── home/home_page.dart         # 首页：状态卡片（双层渐进披露）+ 视觉门禁
 │   ├── bind/bind_dialog.dart       # 绑定对话框（粘贴连接串，申请码走审批流）
-│   └── chat/chat_page.dart         # 对话页：流式渲染、思考折叠、停止/重试、元数据与操作条
+│   ├── chat/chat_page.dart         # 对话页：流式渲染、思考折叠、停止/重试、元数据与操作条
+│   └── admin/admin_page.dart       # 管理页：概览（多主机聚合）/ 待审批 / 设备（仅管理员可见入口）
 └── main.dart
 ```
 

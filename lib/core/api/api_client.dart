@@ -84,6 +84,14 @@ class ApiClient {
     return _decode(r);
   }
 
+  Future<Map<String, dynamic>> delete(String url, {String? bearer}) async {
+    final h = <String, String>{
+      if (bearer != null && bearer.isNotEmpty) 'Authorization': 'Bearer $bearer',
+    };
+    final r = await _send('DELETE', url, h, null);
+    return _decode(r);
+  }
+
   Future<ApiHttpResponse> _send(
       String method, String url, Map<String, String> headers, Object? body) async {
     ApiHttpResponse r;

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:llm_butler_app/core/api/api_client.dart';
 import 'package:llm_butler_app/core/network/endpoint_store.dart';
@@ -43,6 +45,7 @@ Map<String, dynamic> okPayload({bool vision = true, bool modelReady = true}) => 
 Future<ConnectionController> makeController({
   ProbeResult? result,
   bool bound = true,
+  Map<String, dynamic>? me,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final store = EndpointStore(vault: TokenVault(MemorySecureStore()));
@@ -61,7 +64,10 @@ Future<ConnectionController> makeController({
       );
   final c = ConnectionController(
     store: store,
-    api: ApiClient(transport: ScriptedTransport([const ApiHttpResponse(200, '{}')])),
+    api: ApiClient(
+        transport: ScriptedTransport([
+      ApiHttpResponse(200, me == null ? '{}' : jsonEncode(me)),
+    ])),
     prober: Prober(transport: FakeTransport([r])),
   );
   await c.init();
@@ -235,6 +241,36 @@ void main() {
     expect(find.byKey(const Key('bind-input')), findsNothing);
     expect(find.text('一切正常，可以随时使用'), findsOneWidget);
     expect(find.text('mbp · 财务'), findsOneWidget);
+    await tearDownController(tester, c);
+  });
+
+  testWidgets('普通设备：不显示管理入口', (tester) async {
+    final c = await makeController(
+        me: {'id': 'd-2', 'role': 'device', 'status': 'active'});
+    await pumpHome(tester, c);
+    expect(find.byKey(const Key('admin-open-btn')), findsNothing);
+    expect(find.byKey(const Key('chat-open-btn')), findsOneWidget);
+    await tearDownController(tester, c);
+  });
+
+  testWidgets('管理员：显示管理入口并可打开管理页', (tester) async {
+    final c = await makeController(
+        me: {'id': 'd-1', 'role': 'admin', 'status': 'active'});
+    await tester.pumpWidget(MaterialApp(
+      home: HomePage(
+        controller: c,
+        adminPageBuilder: (context, ctrl) =>
+            const Scaffold(body: Center(child: Text('管理页占位'))),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('admin-open-btn')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('admin-open-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('管理页占位'), findsOneWidget);
     await tearDownController(tester, c);
   });
 }
