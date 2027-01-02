@@ -27,10 +27,13 @@ import '../bind/bind_dialog.dart';
 import '../chat/chat_page.dart';
 import '../table/table_page.dart';
 import '../theme/theme_page.dart';
+import 'brand_mark.dart';
 import 'host_status_sheet.dart';
 
 typedef ShellPageBuilder = Widget Function(
-    BuildContext context, ConnectionController controller);
+  BuildContext context,
+  ConnectionController controller,
+);
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -64,7 +67,7 @@ class _AppShellState extends State<AppShell> {
   final _scaffold = GlobalKey<ScaffoldState>();
   ChatController? _chat;
   List<ChatSession> _sessions = [];
-  String _title = 'llm-butler';
+  String _title = '新对话';
 
   ChatController get chat => _chat!;
 
@@ -103,10 +106,10 @@ class _AppShellState extends State<AppShell> {
         ? null
         : chat.messages.firstWhere((m) => m.isUser);
     final next = first == null
-        ? 'llm-butler'
+        ? '新对话'
         : (first.content.length > 24
-            ? '${first.content.substring(0, 24)}…'
-            : first.content);
+              ? '${first.content.substring(0, 24)}…'
+              : first.content);
     if (next != _title) {
       setState(() => _title = next);
     }
@@ -122,14 +125,14 @@ class _AppShellState extends State<AppShell> {
       cur.dispose();
       _chat = _makeChat(null);
       _chat!.addListener(_onChatChanged);
-      setState(() => _title = 'llm-butler');
+      setState(() => _title = '新对话');
     } else if (ep != null && cur.endpointKey != ep.key) {
       cur.removeListener(_onChatChanged);
       cur.dispose();
       _chat = _makeChat(ep);
       _chat!.addListener(_onChatChanged);
       unawaited(_chat!.restore());
-      setState(() => _title = 'llm-butler');
+      setState(() => _title = '新对话');
     }
   }
 
@@ -144,7 +147,7 @@ class _AppShellState extends State<AppShell> {
   void _newChat() {
     _closeDrawer();
     unawaited(chat.newSession());
-    setState(() => _title = 'llm-butler');
+    setState(() => _title = '新对话');
   }
 
   void _openStatus() {
@@ -168,7 +171,8 @@ class _AppShellState extends State<AppShell> {
     _closeDrawer();
     Navigator.of(context).push(
       MaterialPageRoute(
-          builder: (_) => ThemePage(controller: widget.themeController)),
+        builder: (_) => ThemePage(controller: widget.themeController),
+      ),
     );
   }
 
@@ -176,7 +180,8 @@ class _AppShellState extends State<AppShell> {
     final ep = widget.controller.endpoint;
     if (ep == null) return;
     _closeDrawer();
-    final page = widget.tablePageBuilder?.call(context, widget.controller) ??
+    final page =
+        widget.tablePageBuilder?.call(context, widget.controller) ??
         TablePage(
           controller: TableController(
             baseUrl: ep.primary!.url,
@@ -192,12 +197,16 @@ class _AppShellState extends State<AppShell> {
     final ep = widget.controller.endpoint;
     if (ep == null || !widget.controller.isAdmin) return;
     _closeDrawer();
-    final page = widget.adminPageBuilder?.call(context, widget.controller) ??
+    final page =
+        widget.adminPageBuilder?.call(context, widget.controller) ??
         AdminPage(
           currentKey: ep.key,
           controller: AdminController(
-            api: AdminApi(widget.controller.api,
-                baseUrl: ep.primary!.url, token: ep.token),
+            api: AdminApi(
+              widget.controller.api,
+              baseUrl: ep.primary!.url,
+              token: ep.token,
+            ),
             store: widget.controller.store,
             prober: widget.controller.prober,
           ),
@@ -221,41 +230,51 @@ class _AppShellState extends State<AppShell> {
           key: _scaffold,
           drawer: _buildDrawer(context, c, ep, cs),
           appBar: AppBar(
-            leading: IconButton(
-              key: const Key('shell-menu-btn'),
-              tooltip: '打开菜单',
-              icon: const Icon(Icons.menu),
-              onPressed: () => _scaffold.currentState?.openDrawer(),
+            leadingWidth: 96,
+            leading: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(width: 8),
+                const BrandMark(size: 28),
+                const SizedBox(width: 4),
+                IconButton(
+                  key: const Key('shell-menu-btn'),
+                  tooltip: '打开菜单',
+                  icon: const Icon(Icons.menu),
+                  onPressed: () => _scaffold.currentState?.openDrawer(),
+                ),
+              ],
             ),
             title: Text(_title, key: const Key('shell-title')),
+            titleSpacing: 4,
             actions: [
               Tooltip(
                 message: '主机状态',
                 child: InkWell(
-                key: const Key('shell-status-btn'),
-                onTap: _openStatus,
-                borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: cs.outline, width: 1),
-                    ),
-                    child: Center(
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          color: statusDotColor(context, c),
-                          shape: BoxShape.circle,
+                  key: const Key('shell-status-btn'),
+                  onTap: _openStatus,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: cs.outline, width: 1),
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: statusDotColor(context, c),
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
                 ),
               ),
             ],
@@ -272,7 +291,11 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildDrawer(
-      BuildContext context, ConnectionController c, Endpoint? ep, ColorScheme cs) {
+    BuildContext context,
+    ConnectionController c,
+    Endpoint? ep,
+    ColorScheme cs,
+  ) {
     return Drawer(
       width: 278,
       backgroundColor: cs.surface,
@@ -284,12 +307,16 @@ class _AppShellState extends State<AppShell> {
               padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
               child: Row(
                 children: [
-                  Text('llm-butler',
-                      style: Theme.of(context).textTheme.titleMedium),
+                  const BrandMark(size: 28),
+                  const SizedBox(width: 10),
+                  Text(
+                    'llm-butler',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   const Spacer(),
                   IconButton(
                     key: const Key('drawer-close-btn'),
-                          icon: const Icon(Icons.close, size: 19),
+                    icon: const Icon(Icons.close, size: 19),
                     onPressed: _closeDrawer,
                   ),
                 ],
@@ -306,7 +333,8 @@ class _AppShellState extends State<AppShell> {
                   alignment: Alignment.centerLeft,
                   minimumSize: const Size(0, 42),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
             ),
@@ -314,9 +342,14 @@ class _AppShellState extends State<AppShell> {
             _section('最近对话'),
             if (_sessions.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-                child: Text('暂无历史会话',
-                    style: Theme.of(context).textTheme.bodySmall),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 6,
+                ),
+                child: Text(
+                  '暂无历史会话',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               )
             else
               for (final s in _sessions.take(6))
@@ -401,10 +434,9 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _section(String title) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
-        child: Text(title,
-            style: Theme.of(context).textTheme.labelSmall),
-      );
+    padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+    child: Text(title, style: Theme.of(context).textTheme.labelSmall),
+  );
 
   Widget _nav({
     required Key key,
@@ -434,12 +466,16 @@ class _AppShellState extends State<AppShell> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label,
-                        style: TextStyle(fontSize: 12.5, color: cs.onSurface),
-                        overflow: TextOverflow.ellipsis),
+                    Text(
+                      label,
+                      style: TextStyle(fontSize: 12.5, color: cs.onSurface),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     if (subtitle != null)
-                      Text(subtitle,
-                          style: TextStyle(fontSize: 10.5, color: cs.outline)),
+                      Text(
+                        subtitle,
+                        style: TextStyle(fontSize: 10.5, color: cs.outline),
+                      ),
                   ],
                 ),
               ),

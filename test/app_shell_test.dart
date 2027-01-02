@@ -53,8 +53,11 @@ void main() {
     final chat = _chat(t);
     await pumpShell(tester, c: c, theme: theme, chat: chat);
 
+    expect(find.byKey(const Key('brand-mark')), findsOneWidget);
     expect(find.byKey(const Key('shell-menu-btn')), findsOneWidget);
     expect(find.byKey(const Key('shell-status-btn')), findsOneWidget);
+    expect(find.text('llm-butler'), findsNothing);
+    expect(find.text('新对话'), findsOneWidget);
     expect(find.text('今天想聊点什么？'), findsOneWidget);
     expect(find.byKey(const Key('chat-input')), findsOneWidget);
     // 旧首页状态卡不再是主体
