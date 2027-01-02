@@ -261,6 +261,12 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('rebind-menu-btn')), findsOneWidget);
     expect(find.byKey(const Key('unbind-menu-btn')), findsOneWidget);
+    expect(find.byKey(const Key('theme-menu-btn')), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('theme-menu-btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('theme-option-system')), findsOneWidget);
+    expect(find.byKey(const Key('theme-option-dark')), findsOneWidget);
     await tearDownController(tester, c);
   });
 

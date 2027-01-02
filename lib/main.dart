@@ -7,6 +7,7 @@ import 'core/network/prober.dart';
 import 'core/secure/secure_store.dart';
 import 'core/secure/token_vault.dart';
 import 'core/status/connection_controller.dart';
+import 'core/theme/theme_controller.dart';
 import 'features/home/home_page.dart';
 
 void main() {
@@ -23,10 +24,12 @@ class LlmButlerApp extends StatefulWidget {
 
 class _LlmButlerAppState extends State<LlmButlerApp> {
   late final ConnectionController _controller;
+  late final ThemeController _theme;
 
   @override
   void initState() {
     super.initState();
+    _theme = ThemeController()..init();
     _controller = ConnectionController(
       store: EndpointStore(vault: TokenVault(FlutterSecureStore())),
       api: ApiClient(transport: AppTransports.api),
@@ -37,18 +40,19 @@ class _LlmButlerAppState extends State<LlmButlerApp> {
   @override
   void dispose() {
     _controller.dispose();
+    _theme.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'llm-butler',
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF2F6F5E),
-        useMaterial3: true,
+    return AnimatedBuilder(
+      animation: _theme,
+      builder: (context, _) => MaterialApp(
+        title: 'llm-butler',
+        theme: _theme.theme,
+        home: HomePage(controller: _controller, themeController: _theme),
       ),
-      home: HomePage(controller: _controller),
     );
   }
 }

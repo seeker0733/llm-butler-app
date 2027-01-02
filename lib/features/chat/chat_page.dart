@@ -13,6 +13,7 @@ import '../../core/chat/chat_controller.dart';
 import '../../core/models/chat_message.dart';
 import '../../core/share/share_service.dart';
 import '../share/share_notice.dart';
+import 'markdown_text.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({
@@ -259,7 +260,8 @@ class _MessageTile extends StatelessWidget {
           if (message.reasoning.isNotEmpty)
             _ReasoningBlock(reasoning: message.reasoning),
           if (message.content.isNotEmpty)
-            Text(message.content, key: const Key('msg-assistant-content'))
+            MarkdownText(message.content,
+                key: const Key('msg-assistant-content'))
           else if (message.isStreaming)
             Text('正在思考…',
                 key: const Key('msg-assistant-content'),

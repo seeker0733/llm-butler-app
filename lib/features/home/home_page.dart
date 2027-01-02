@@ -18,10 +18,12 @@ import '../../core/secure/secure_store.dart';
 import '../../core/status/connection_controller.dart';
 import '../../core/store/session_store.dart';
 import '../../core/table/table_controller.dart';
+import '../../core/theme/theme_controller.dart';
 import '../admin/admin_page.dart';
 import '../bind/bind_dialog.dart';
 import '../chat/chat_page.dart';
 import '../table/table_page.dart';
+import '../theme/theme_page.dart';
 
 typedef ChatPageBuilder = Widget Function(
     BuildContext context, ConnectionController controller);
@@ -39,6 +41,7 @@ class HomePage extends StatelessWidget {
     this.chatPageBuilder,
     this.adminPageBuilder,
     this.tablePageBuilder,
+    this.themeController,
   });
 
   final ConnectionController controller;
@@ -51,6 +54,9 @@ class HomePage extends StatelessWidget {
 
   /// 测试注入用：自定义表格页构造；默认装配真实表格控制器。
   final TablePageBuilder? tablePageBuilder;
+
+  /// 主题控制器；为空时按需创建一个（用于独立测试）。
+  final ThemeController? themeController;
 
   void _openChat(BuildContext context) {
     final ep = controller.endpoint;
@@ -111,6 +117,13 @@ class HomePage extends StatelessWidget {
     );
   }
 
+  void _openTheme(BuildContext context) {
+    final tc = themeController ?? (ThemeController()..init());
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ThemePage(controller: tc)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -121,15 +134,21 @@ class HomePage extends StatelessWidget {
           appBar: AppBar(
             title: const Text('llm-butler'),
             actions: [
-              if (ep != null)
-                PopupMenuButton<String>(
-                  key: const Key('home-more-btn'),
-                  tooltip: '主机操作',
-                  onSelected: (v) {
-                    if (v == 'rebind') _openBind(context);
-                    if (v == 'unbind') unawaited(controller.unbind());
-                  },
-                  itemBuilder: (_) => const [
+              PopupMenuButton<String>(
+                key: const Key('home-more-btn'),
+                tooltip: '更多',
+                onSelected: (v) {
+                  if (v == 'rebind') _openBind(context);
+                  if (v == 'unbind') unawaited(controller.unbind());
+                  if (v == 'theme') _openTheme(context);
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem<String>(
+                    key: Key('theme-menu-btn'),
+                    value: 'theme',
+                    child: Text('外观与主题'),
+                  ),
+                  if (ep != null) ...const [
                     PopupMenuItem<String>(
                       key: Key('rebind-menu-btn'),
                       value: 'rebind',
@@ -141,7 +160,8 @@ class HomePage extends StatelessWidget {
                       child: Text('解绑当前主机'),
                     ),
                   ],
-                ),
+                ],
+              ),
               if (ep != null && controller.isAdmin)
                 IconButton(
                   key: const Key('admin-open-btn'),
