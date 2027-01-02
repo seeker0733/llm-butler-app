@@ -96,10 +96,10 @@ class ConnectionController extends ChangeNotifier {
         final when = t == null
             ? ''
             : '上次正常 ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} · ';
-        final why = link.lastError == null ? '' : '（${link.lastError}）';
-        return '$when正在自动重试$why';
+        final why = _friendlyLinkError(link.lastError);
+        return '$when正在自动重试${why == null ? '' : '（$why）'}';
       case LinkState.denied:
-        return link.lastError ?? '等待主机所有者批准';
+        return _friendlyLinkError(link.lastError) ?? '等待主机所有者批准';
       case LinkState.ok:
         final h = _host;
         if (h == null || h.summary.length < 2) return null;
@@ -220,4 +220,21 @@ class ConnectionController extends ChangeNotifier {
     _monitor?.dispose();
     super.dispose();
   }
+}
+
+/// 把底层网络异常译成中文人话；原始报错只留在展开的技术指标里。
+String? _friendlyLinkError(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return null;
+  final s = raw.toLowerCase();
+  if (s.contains('no route to host') || s.contains('network is unreachable')) {
+    return '网络不可达，请检查主机地址与网络';
+  }
+  if (s.contains('connection refused')) return '主机拒绝连接，请确认服务已启动';
+  if (s.contains('timeout') || s.contains('timed out')) return '连接超时';
+  if (s.contains('connection closed') || s.contains('socket exception')) {
+    return '连接中断';
+  }
+  // 已是中文错误（如服务端返回的中文提示）直接透传。
+  if (RegExp(r'[\u4e00-\u9fa5]').hasMatch(raw)) return raw;
+  return null;
 }

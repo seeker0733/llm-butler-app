@@ -211,8 +211,9 @@ void main() {
     expect(find.text('暂时连不上主机'), findsOneWidget);
     expect(find.byKey(const Key('conclusion-detail')), findsOneWidget);
     expect(find.textContaining('正在自动重试'), findsOneWidget);
-    expect(buttonEnabled(tester, 'camera-btn'), isFalse);
+    expect(find.byKey(const Key('camera-btn')), findsNothing);
     expect(find.text('未连接主机，暂不能发图'), findsOneWidget);
+    expect(find.byKey(const Key('status-rebind-btn')), findsOneWidget);
     await tearDownController(tester, c);
   });
 
@@ -230,8 +231,34 @@ void main() {
 
     expect(find.text('主机已连通，但尚未获准访问'), findsOneWidget);
     expect(find.text('等待主机所有者批准，批准后再试'), findsOneWidget);
-    expect(buttonEnabled(tester, 'camera-btn'), isFalse);
+    expect(find.byKey(const Key('camera-btn')), findsNothing);
     expect(find.text('等待主机所有者批准，暂不能发图'), findsOneWidget);
+    await tearDownController(tester, c);
+  });
+
+  testWidgets('已绑定但连不上：结论层不漏原始英文报错，重新绑定入口可见', (tester) async {
+    final c = await makeController(
+      result: const ProbeResult(
+          outcome: ProbeOutcome.unreachable, error: 'No route to host'),
+    );
+    await pumpHome(tester, c);
+
+    expect(find.textContaining('No route to host'), findsNothing);
+    expect(find.textContaining('网络不可达，请检查主机地址与网络'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('details-toggle')));
+    await tester.pump();
+    expect(find.textContaining('No route to host'), findsOneWidget);
+    await tearDownController(tester, c);
+  });
+
+  testWidgets('右上角菜单提供重新绑定与解绑入口', (tester) async {
+    final c = await makeController();
+    await pumpHome(tester, c);
+
+    await tester.tap(find.byKey(const Key('home-more-btn')));
+    await tester.pump();
+    expect(find.byKey(const Key('rebind-menu-btn')), findsOneWidget);
+    expect(find.byKey(const Key('unbind-menu-btn')), findsOneWidget);
     await tearDownController(tester, c);
   });
 

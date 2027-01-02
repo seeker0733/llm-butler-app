@@ -4,6 +4,8 @@
 /// 视觉能力未就绪时拍照/相册入口灰化并说明原因。
 library;
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/admin/admin_api.dart';
@@ -102,6 +104,13 @@ class HomePage extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
+  void _openBind(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => BindDialog(controller: controller),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -112,6 +121,27 @@ class HomePage extends StatelessWidget {
           appBar: AppBar(
             title: const Text('llm-butler'),
             actions: [
+              if (ep != null)
+                PopupMenuButton<String>(
+                  key: const Key('home-more-btn'),
+                  tooltip: '主机操作',
+                  onSelected: (v) {
+                    if (v == 'rebind') _openBind(context);
+                    if (v == 'unbind') unawaited(controller.unbind());
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem<String>(
+                      key: Key('rebind-menu-btn'),
+                      value: 'rebind',
+                      child: Text('重新绑定主机'),
+                    ),
+                    PopupMenuItem<String>(
+                      key: Key('unbind-menu-btn'),
+                      value: 'unbind',
+                      child: Text('解绑当前主机'),
+                    ),
+                  ],
+                ),
               if (ep != null && controller.isAdmin)
                 IconButton(
                   key: const Key('admin-open-btn'),
@@ -141,7 +171,10 @@ class HomePage extends StatelessWidget {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      StatusCard(controller: controller),
+                      StatusCard(
+                        controller: controller,
+                        onRebind: () => _openBind(context),
+                      ),
                       const SizedBox(height: 16),
                       VisionBar(controller: controller),
                     ],
@@ -193,9 +226,10 @@ class _UnboundView extends StatelessWidget {
 
 /// 状态卡片：结论层常显，技术指标点击展开。
 class StatusCard extends StatefulWidget {
-  const StatusCard({super.key, required this.controller});
+  const StatusCard({super.key, required this.controller, this.onRebind});
 
   final ConnectionController controller;
+  final VoidCallback? onRebind;
 
   @override
   State<StatusCard> createState() => _StatusCardState();
@@ -274,6 +308,19 @@ class _StatusCardState extends State<StatusCard> {
                 ),
               ],
             ),
+            if ((link.state == LinkState.down || link.state == LinkState.denied) &&
+                widget.onRebind != null) ...[
+              const SizedBox(height: 2),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('status-rebind-btn'),
+                  icon: const Icon(Icons.add_link, size: 18),
+                  label: const Text('重新绑定主机'),
+                  onPressed: widget.onRebind,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             // 视觉能力标记
             _VisionChip(controller: c),
@@ -360,6 +407,7 @@ class _DetailsBlock extends StatelessWidget {
           '上次正常',
           '${link.lastOkAt!.hour.toString().padLeft(2, '0')}:${link.lastOkAt!.minute.toString().padLeft(2, '0')}:${link.lastOkAt!.second.toString().padLeft(2, '0')}'
         ),
+      if (link.lastError != null) ('最近错误', link.lastError!),
     ];
 
     return Container(
@@ -373,6 +421,9 @@ class _DetailsBlock extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (rows.isEmpty)
+            Text('暂无技术指标（尚未连通主机）',
+                style: Theme.of(context).textTheme.bodySmall),
           for (final r in rows)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
@@ -414,6 +465,18 @@ class VisionBar extends StatelessWidget {
     void notYet() {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('图片提问将在对话功能接入后开放')),
+      );
+    }
+
+    // 未连通主机时不展示两个硕大的灰化按钮，只留一行轻提示。
+    if (controller.link.state != LinkState.ok) {
+      return Text(
+        reason ?? '未连接主机，暂不能发图',
+        key: const Key('vision-reason'),
+        style: Theme.of(context)
+            .textTheme
+            .bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.outline),
       );
     }
 
