@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../models/chat_message.dart';
 import '../store/session_store.dart';
@@ -39,6 +40,9 @@ class ChatController extends ChangeNotifier {
 
   final List<ChatMessage> messages = [];
   bool _streaming = false;
+  final ValueNotifier<bool> _streamingNotifier = ValueNotifier<bool>(false);
+  bool _notifyPending = false;
+  bool _disposed = false;
   String? _sessionId;
   DateTime? _sessionCreatedAt;
   StreamSubscription<ChatEvent>? _sub;
@@ -52,6 +56,11 @@ class ChatController extends ChangeNotifier {
   ThinkSplitter _splitter = ThinkSplitter();
 
   bool get streaming => _streaming;
+
+  /// 仅在「发送 ↔ 停止/完成」切换时变化，供输入区监听：
+  /// 流式每帧正文增量不会触发输入框重建（避免 iOS 键盘闪烁）。
+  ValueListenable<bool> get streamingListenable => _streamingNotifier;
+
   String? get sessionId => _sessionId;
   bool get hasMessages => messages.isNotEmpty;
 
@@ -138,7 +147,7 @@ class ChatController extends ChangeNotifier {
       createdAt: now,
       requestId: requestId,
     ));
-    _streaming = true;
+    _setStreaming(true);
     _stopRequested = false;
     _sawTerminal = false;
     _finishReason = null;
@@ -198,7 +207,28 @@ class ChatController extends ChangeNotifier {
         cur = cur.copyWith(error: e.error ?? '请求失败');
     }
     messages[idx] = cur;
-    notifyListeners();
+    _notifyUi();
+  }
+
+  /// 按帧合并流式增量通知：同一帧内多次 delta 只触发一次列表重建。
+  void _notifyUi() {
+    if (_disposed || _notifyPending) return;
+    try {
+      SchedulerBinding.instance.scheduleFrameCallback((_) {
+        _notifyPending = false;
+        if (!_disposed) notifyListeners();
+      });
+      _notifyPending = true;
+    } on FlutterError {
+      // 纯单元测试未初始化 Flutter binding：退化为同步通知。
+      notifyListeners();
+    }
+  }
+
+  void _setStreaming(bool value) {
+    if (_streaming == value) return;
+    _streaming = value;
+    if (!_disposed) _streamingNotifier.value = value;
   }
 
   void _markFirstToken() {
@@ -220,7 +250,7 @@ class ChatController extends ChangeNotifier {
 
   void _finalize() {
     if (!_streaming) return;
-    _streaming = false;
+    _setStreaming(false);
     _sub = null;
     final idx = messages.length - 1;
     var cur = messages[idx];
@@ -312,9 +342,11 @@ class ChatController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _sub?.cancel();
     _sub = null;
-    _streaming = false;
+    _setStreaming(false);
+    _streamingNotifier.dispose();
     super.dispose();
   }
 }

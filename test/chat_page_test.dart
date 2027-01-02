@@ -199,4 +199,62 @@ void main() {
     expect(p.calls, hasLength(2));
     await disposeChat(tester, c);
   });
+
+  testWidgets('点击消息区收起软键盘', (tester) async {
+    final t = FakeChatTransport();
+    final c = await makeChatController(t);
+    await pumpChat(tester, c);
+
+    await tester.enterText(find.byKey(const Key('chat-input')), '你好');
+    await tester.tap(find.byKey(const Key('chat-send')));
+    await tester.pump();
+    t.emit(const ChatEvent.contentDelta('回答正文'));
+    await tester.pump();
+
+    // 重新聚焦输入框（点击发送按钮后焦点可能已转移）。
+    await tester.showKeyboard(find.byKey(const Key('chat-input')));
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.hasFocus, isTrue);
+
+    final inputFocus = FocusManager.instance.primaryFocus;
+    expect(inputFocus, isNotNull);
+    await tester.tap(find.byType(ListView));
+    await tester.pump();
+    // 输入框 FocusNode 失去焦点（Flutter 会把焦点交还最近的 FocusScope，键盘随之收起）。
+    expect(inputFocus!.hasFocus, isFalse);
+    await disposeChat(tester, c);
+  });
+
+  testWidgets('流式增量按帧合并通知，输入框不随逐字更新重建', (tester) async {
+    final t = FakeChatTransport();
+    final c = await makeChatController(t);
+    var uiNotifies = 0;
+    final streamingChanges = <bool>[];
+    c.addListener(() => uiNotifies++);
+    c.streamingListenable.addListener(() => streamingChanges.add(c.streaming));
+    await pumpChat(tester, c);
+
+    await tester.enterText(find.byKey(const Key('chat-input')), '写长文');
+    await tester.tap(find.byKey(const Key('chat-send')));
+    await tester.pump();
+    final inputElement = tester.element(find.byKey(const Key('chat-input')));
+    final before = uiNotifies;
+
+    // 同一帧内连发 20 个 delta：每次通知合并为一次重建。
+    for (var i = 0; i < 20; i++) {
+      t.emit(ChatEvent.contentDelta('字'));
+    }
+    await tester.pump();
+    expect(uiNotifies - before, 1);
+    expect(tester.element(find.byKey(const Key('chat-input'))), same(inputElement));
+    expect(c.messages.last.content, '字' * 20);
+
+    t.emit(const ChatEvent.finishReason('stop'));
+    t.emit(const ChatEvent.done());
+    await t.close();
+    await tester.pump();
+    expect(streamingChanges, [true, false]);
+    expect(tester.element(find.byKey(const Key('chat-input'))), same(inputElement));
+    await disposeChat(tester, c);
+  });
 }

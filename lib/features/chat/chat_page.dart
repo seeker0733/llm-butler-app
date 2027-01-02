@@ -35,6 +35,7 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  DateTime? _lastAutoScrollAt;
   late final ShareService _share = widget.shareService ?? ShareService();
 
   @override
@@ -57,6 +58,14 @@ class _ChatPageState extends State<ChatPage> {
   void _onChanged() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
+      // 用户向上翻阅历史时不强行拉回底部；流式期间限频滚动，避免逐帧跳动闪烁。
+      if (_scroll.position.extentAfter > 240) return;
+      final now = DateTime.now();
+      if (_lastAutoScrollAt != null &&
+          now.difference(_lastAutoScrollAt!).inMilliseconds < 100) {
+        return;
+      }
+      _lastAutoScrollAt = now;
       _scroll.jumpTo(_scroll.position.maxScrollExtent);
     });
   }
@@ -76,13 +85,13 @@ class _ChatPageState extends State<ChatPage> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
-          ListenableBuilder(
-            listenable: widget.controller,
-            builder: (context, _) => IconButton(
+          ValueListenableBuilder<bool>(
+            valueListenable: widget.controller.streamingListenable,
+            builder: (context, streaming, _) => IconButton(
               key: const Key('chat-new'),
               tooltip: '新对话',
               icon: const Icon(Icons.add_comment_outlined),
-              onPressed: widget.controller.streaming
+              onPressed: streaming
                   ? null
                   : () => unawaited(widget.controller.newSession()),
             ),
@@ -93,39 +102,44 @@ class _ChatPageState extends State<ChatPage> {
         child: Column(
           children: [
             Expanded(
-              child: ListenableBuilder(
-                listenable: widget.controller,
-                builder: (context, _) {
-                  final msgs = widget.controller.messages;
-                  if (msgs.isEmpty) {
-                    return Center(
-                      child: Text('输入问题开始对话',
-                          style: Theme.of(context).textTheme.bodySmall),
-                    );
-                  }
-                  return ListView.builder(
-                    controller: _scroll,
-                    padding: const EdgeInsets.all(12),
-                    itemCount: msgs.length,
-                    itemBuilder: (context, i) {
-                      final m = msgs[i];
-                      return _MessageTile(
-                        key: ValueKey(m.id),
-                        message: m,
-                        isLast: i == msgs.length - 1,
-                        streaming: widget.controller.streaming,
-                        onRetry: () => unawaited(widget.controller.retry(m)),
-                        onDelete: () =>
-                            widget.controller.deleteMessage(m.id),
-                        onShare: m.content.trim().isEmpty
-                            ? null
-                            : () => unawaited(shareWithNotice(
-                                context, _share, m.content,
-                                subject: 'llm-butler 回答')),
+              // 点击消息区或空白处收起软键盘；子按钮优先消费点击。
+              child: GestureDetector(
+                behavior: HitTestBehavior.deferToChild,
+                onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                child: ListenableBuilder(
+                  listenable: widget.controller,
+                  builder: (context, _) {
+                    final msgs = widget.controller.messages;
+                    if (msgs.isEmpty) {
+                      return Center(
+                        child: Text('输入问题开始对话',
+                            style: Theme.of(context).textTheme.bodySmall),
                       );
-                    },
-                  );
-                },
+                    }
+                    return ListView.builder(
+                      controller: _scroll,
+                      padding: const EdgeInsets.all(12),
+                      itemCount: msgs.length,
+                      itemBuilder: (context, i) {
+                        final m = msgs[i];
+                        return _MessageTile(
+                          key: ValueKey(m.id),
+                          message: m,
+                          isLast: i == msgs.length - 1,
+                          streaming: widget.controller.streaming,
+                          onRetry: () => unawaited(widget.controller.retry(m)),
+                          onDelete: () =>
+                              widget.controller.deleteMessage(m.id),
+                          onShare: m.content.trim().isEmpty
+                              ? null
+                              : () => unawaited(shareWithNotice(
+                                  context, _share, m.content,
+                                  subject: 'llm-butler 回答')),
+                        );
+                      },
+                    );
+                  },
+                ),
               ),
             ),
             _Composer(
@@ -153,10 +167,10 @@ class _Composer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final streaming = controller.streaming;
+    // 只监听 streaming 开关：流式逐字增量不重建焦点中的 TextField，避免 iOS 键盘闪烁。
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.streamingListenable,
+      builder: (context, streaming, _) {
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
           child: Row(
