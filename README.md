@@ -21,6 +21,13 @@ lib/
 ├── core/
 │   ├── models/endpoint.dart        # 端点与多地址模型（用途名 / host_id / instance_id）
 │   ├── protocol/connect_string.dart # llmbutler://connect? 连接串解析（直签 / 申请码）
+│   ├── api/
+│   │   ├── api_client.dart         # HTTP 接口封装（可注入传输，错误映射中文）
+│   │   └── device_identity.dart    # /v1/me 响应解析（角色 / 身份块）
+│   ├── binding/binding_flow.dart   # 绑定审批状态机：提交→轮询→一次性领取
+│   ├── secure/
+│   │   ├── secure_store.dart       # Keychain / Keystore 安全存储抽象
+│   │   └── token_vault.dart        # 设备令牌保险库（注册表不落明文）
 │   └── network/
 │       ├── link_type.dart          # 链路类型分类（局域网 / Tailscale / 备用）
 │       ├── prober.dart             # 地址优先级探测，区分「连不上」与「主机拒绝」
