@@ -13,3 +13,26 @@ llm-butler 的移动端 App（开发中）。连接部署在用户自有主机�
 
 - 本 App 要求服务端版本 ≥ v0.3.0（接入协议 `protocol_version: 1`）。
 - 协议要点：扫码绑定走一次性申请码 + owner 批准；设备凭 nonce 一次性领取令牌；控制面（状态/审批/踢人）不占模型槽位、与业务面故障域隔离。
+
+## 项目结构
+
+```
+lib/
+├── core/
+│   ├── models/endpoint.dart        # 端点与多地址模型（用途名 / host_id / instance_id）
+│   ├── protocol/connect_string.dart # llmbutler://connect? 连接串解析（直签 / 申请码）
+│   └── network/
+│       ├── link_type.dart          # 链路类型分类（局域网 / Tailscale / 备用）
+│       ├── prober.dart             # 地址优先级探测，区分「连不上」与「主机拒绝」
+│       ├── backoff.dart            # 1s→30s 指数退避
+│       ├── link_monitor.dart       # 心跳监视器：RTT 采样、断线重试、立即重探
+│       └── endpoint_store.dart     # 端点注册表持久化
+└── main.dart
+```
+
+## 开发
+
+```sh
+flutter test     # 全量测试
+flutter analyze  # 静态检查
+```
