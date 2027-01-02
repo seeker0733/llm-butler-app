@@ -144,7 +144,17 @@ class TableExecutor {
 
     final sortCol = plan.sortBy;
     if (sortCol != null) {
-      final si = outHeaders.indexOf(sortCol);
+      var si = outHeaders.indexOf(sortCol);
+      if (si < 0) {
+        // 模型常把聚合结果的排序写成源列名（如「金额」），而结果列是
+        // 「金额_sum」。仅当该源列在结果中恰好对应一个聚合输出列时按它排序；
+        // 对应多个（如同时 sum 与 avg）时仍报错，避免歧义。
+        final aliases = [
+          for (final a in plan.aggs)
+            if (a.column == sortCol) '${a.column}_${a.op}',
+        ];
+        if (aliases.length == 1) si = outHeaders.indexOf(aliases.single);
+      }
       if (si < 0) {
         throw TableException(
             '排序列不存在于结果中：$sortCol（结果列：${outHeaders.join('、')}）');

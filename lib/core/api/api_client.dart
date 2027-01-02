@@ -33,7 +33,11 @@ class IOApiTransport implements ApiTransport {
       headers?.forEach(req.headers.set);
       if (body != null) {
         req.headers.set('Content-Type', 'application/json');
-        req.add(utf8.encode(jsonEncode(body)));
+        final bytes = utf8.encode(jsonEncode(body));
+        // 必须显式给出 Content-Length：否则 dart:io 以 chunked 发送，
+        // 而接入层按 Content-Length 读取请求体，会当成空体（400）。
+        req.contentLength = bytes.length;
+        req.add(bytes);
       }
       final resp = await req.close().timeout(
             timeout ?? const Duration(seconds: 10),

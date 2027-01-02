@@ -225,15 +225,38 @@ void main() {
       expect(r.notes, contains('仅显示前 2 / 3 行；可加大 limit 或加筛选条件'));
     });
 
-    test('排序列不在结果中 → 中文错误', () {
+    test('聚合排序写成源列名（金额）且仅一个聚合列时，按对应结果列（金额_sum）排序', () {
+      final r = run({
+        'group_by': ['部门'],
+        'agg': {'金额': 'sum'},
+        'sort_by': '金额',
+        'desc': true,
+      });
+      expect(r.rows, [
+        ['技术', '2500'],
+        ['销售', '2000'],
+        ['财务', '1500'],
+      ]);
+    });
+
+    test('排序列无法对应结果列 → 中文错误（源列对应多个聚合列时不猜）', () {
+      expect(
+        () => run({
+          'group_by': ['部门'],
+          'agg': {'金额': ['sum', 'avg']},
+          'sort_by': '金额', // 对应 金额_sum 与 金额_avg，有歧义
+        }),
+        throwsA(isA<TableException>().having(
+            (e) => e.message, 'message', contains('排序列不存在于结果中：金额'))),
+      );
       expect(
         () => run({
           'group_by': ['部门'],
           'agg': {'金额': 'sum'},
-          'sort_by': '金额', // 结果列为 金额_sum
+          'sort_by': '不存在的列',
         }),
-        throwsA(isA<TableException>().having(
-            (e) => e.message, 'message', contains('排序列不存在于结果中：金额'))),
+        throwsA(isA<TableException>().having((e) => e.message, 'message',
+            contains('排序列不存在于结果中：不存在的列'))),
       );
     });
 
