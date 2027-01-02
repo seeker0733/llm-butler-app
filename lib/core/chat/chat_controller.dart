@@ -74,7 +74,14 @@ class ChatController extends ChangeNotifier {
   Future<void> restore() async {
     final sessions = await sessionStore.list();
     if (sessions.isEmpty) return;
-    final s = sessions.first;
+    await restoreSession(sessions.first.id);
+  }
+
+  /// 恢复指定会话（侧边栏历史列表点选）。
+  Future<void> restoreSession(String id) async {
+    if (_streaming) await stop();
+    final s = await sessionStore.load(id);
+    if (s == null) return;
     _sessionId = s.id;
     _sessionCreatedAt = s.createdAt;
     messages

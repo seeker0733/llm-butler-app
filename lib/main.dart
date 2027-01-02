@@ -8,7 +8,7 @@ import 'core/secure/secure_store.dart';
 import 'core/secure/token_vault.dart';
 import 'core/status/connection_controller.dart';
 import 'core/theme/theme_controller.dart';
-import 'features/home/home_page.dart';
+import 'features/shell/app_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -51,7 +51,7 @@ class _LlmButlerAppState extends State<LlmButlerApp> {
       builder: (context, _) => MaterialApp(
         title: 'llm-butler',
         theme: _theme.theme,
-        home: HomePage(controller: _controller, themeController: _theme),
+        home: AppShell(controller: _controller, themeController: _theme),
       ),
     );
   }

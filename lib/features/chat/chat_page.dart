@@ -21,6 +21,7 @@ class ChatPage extends StatefulWidget {
     required this.controller,
     this.title = '对话',
     this.shareService,
+    this.embedded = false,
   });
 
   final ChatController controller;
@@ -28,6 +29,9 @@ class ChatPage extends StatefulWidget {
 
   /// 测试注入用：自定义分享服务；默认调用系统分享面板。
   final ShareService? shareService;
+
+  /// 嵌入主框架时为 true：省略自带 AppBar，由外框统一提供顶栏。
+  final bool embedded;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -71,6 +75,11 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
+  void _onStarter(String text) {
+    _input.text = text;
+    _input.selection = TextSelection.collapsed(offset: text.length);
+  }
+
   void _send() {
     final c = widget.controller;
     if (c.streaming) return;
@@ -83,22 +92,24 @@ class _ChatPageState extends State<ChatPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-        actions: [
-          ValueListenableBuilder<bool>(
-            valueListenable: widget.controller.streamingListenable,
-            builder: (context, streaming, _) => IconButton(
-              key: const Key('chat-new'),
-              tooltip: '新对话',
-              icon: const Icon(Icons.add_comment_outlined),
-              onPressed: streaming
-                  ? null
-                  : () => unawaited(widget.controller.newSession()),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: Text(widget.title),
+              actions: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: widget.controller.streamingListenable,
+                  builder: (context, streaming, _) => IconButton(
+                    key: const Key('chat-new'),
+                    tooltip: '新对话',
+                    icon: const Icon(Icons.add_comment_outlined),
+                    onPressed: streaming
+                        ? null
+                        : () => unawaited(widget.controller.newSession()),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -112,6 +123,7 @@ class _ChatPageState extends State<ChatPage> {
                   builder: (context, _) {
                     final msgs = widget.controller.messages;
                     if (msgs.isEmpty) {
+                      if (widget.embedded) return _EmptyChat(onStarter: _onStarter);
                       return Center(
                         child: Text('输入问题开始对话',
                             style: Theme.of(context).textTheme.bodySmall),
@@ -482,6 +494,72 @@ class _Action extends StatelessWidget {
       ),
       icon: Icon(icon, size: 16),
       label: Text(label),
+    );
+  }
+}
+
+/// 主框架内空会话的轻引导：品牌标记、问候语与起手提示，不抢对话主体。
+class _EmptyChat extends StatelessWidget {
+  const _EmptyChat({required this.onStarter});
+
+  final ValueChanged<String> onStarter;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: cs.primary,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              alignment: Alignment.center,
+              child: Text('l',
+                  style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onPrimary)),
+            ),
+            const SizedBox(height: 14),
+            Text('今天想聊点什么？',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 6),
+            Text('数据只在本机与你的主机之间传输',
+                style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 26),
+            for (final p in const [
+              '整理一份会议纪要',
+              '解释一个技术概念',
+              '帮我分析一份表格',
+            ]) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    key: Key('starter-${p.hashCode}'),
+                    onPressed: () => onStarter(p),
+                    style: OutlinedButton.styleFrom(
+                      alignment: Alignment.centerLeft,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: Text(p,
+                        style: TextStyle(fontSize: 12.5, color: cs.onSurface)),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
