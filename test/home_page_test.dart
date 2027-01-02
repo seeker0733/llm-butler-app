@@ -91,6 +91,24 @@ void main() {
     expect(find.text('尚未绑定主机'), findsOneWidget);
     expect(find.byKey(const Key('bind-open-btn')), findsOneWidget);
     expect(find.byKey(const Key('conclusion-title')), findsNothing);
+    expect(find.byKey(const Key('chat-open-btn')), findsNothing);
+    await tearDownController(tester, c);
+  });
+
+  testWidgets('已绑定：对话入口可打开对话页', (tester) async {
+    final c = await makeController();
+    await tester.pumpWidget(MaterialApp(
+      home: HomePage(
+        controller: c,
+        chatPageBuilder: (context, ctrl) =>
+            const Scaffold(body: Center(child: Text('对话页占位'))),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chat-open-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('对话页占位'), findsOneWidget);
     await tearDownController(tester, c);
   });
 

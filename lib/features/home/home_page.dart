@@ -6,37 +6,78 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/chat/chat_controller.dart';
+import '../../core/chat/chat_transport.dart';
 import '../../core/network/link_monitor.dart';
 import '../../core/network/link_type.dart';
+import '../../core/secure/secure_store.dart';
 import '../../core/status/connection_controller.dart';
+import '../../core/store/session_store.dart';
 import '../bind/bind_dialog.dart';
+import '../chat/chat_page.dart';
+
+typedef ChatPageBuilder = Widget Function(
+    BuildContext context, ConnectionController controller);
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.controller});
+  const HomePage({super.key, required this.controller, this.chatPageBuilder});
 
   final ConnectionController controller;
 
+  /// 测试注入用：自定义对话页构造；默认装配真实传输与加密会话存储。
+  final ChatPageBuilder? chatPageBuilder;
+
+  void _openChat(BuildContext context) {
+    final ep = controller.endpoint;
+    if (ep == null) return;
+    final page = chatPageBuilder?.call(context, controller) ??
+        ChatPage(
+          title: '对话 · ${ep.displayName}',
+          controller: ChatController(
+            transport: IOChatTransport(),
+            sessionStore: SessionStore(secure: FlutterSecureStore()),
+            baseUrl: ep.primary!.url,
+            token: ep.token,
+            model: controller.host?.model ?? ep.model ?? 'local',
+            endpointKey: ep.key,
+          ),
+        );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('llm-butler')),
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: controller,
-          builder: (context, _) {
-            final ep = controller.endpoint;
-            if (ep == null) return _UnboundView(controller: controller);
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                StatusCard(controller: controller),
-                const SizedBox(height: 16),
-                VisionBar(controller: controller),
-              ],
-            );
-          },
-        ),
-      ),
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final ep = controller.endpoint;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('llm-butler'),
+            actions: [
+              if (ep != null)
+                IconButton(
+                  key: const Key('chat-open-btn'),
+                  tooltip: '对话',
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  onPressed: () => _openChat(context),
+                ),
+            ],
+          ),
+          body: SafeArea(
+            child: ep == null
+                ? _UnboundView(controller: controller)
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      StatusCard(controller: controller),
+                      const SizedBox(height: 16),
+                      VisionBar(controller: controller),
+                    ],
+                  ),
+          ),
+        );
+      },
     );
   }
 }
