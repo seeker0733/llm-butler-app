@@ -388,7 +388,8 @@ class _DetailsBlock extends StatelessWidget {
       if (h != null && (h.hostName.isNotEmpty || h.hostId.isNotEmpty))
         ('主机', '${h.hostName.isEmpty ? '未命名' : h.hostName}（${h.hostId}）'),
       if (ep.instanceId.isNotEmpty) ('实例', '${ep.displayName}（${ep.instanceId}）'),
-      if (link.activeAddress != null) ('地址', link.activeAddress!),
+      if (link.activeAddress != null || ep.primary != null)
+        ('地址', link.activeAddress ?? ep.primary!.url),
       if (link.linkType != null) ('链路', linkTypeLabel(link.linkType!)),
       if (link.rttMs != null) ('延迟', '${link.rttMs!.round()} ms'),
       if (d != null) ('模型', h!.model ?? ep.model ?? '—'),

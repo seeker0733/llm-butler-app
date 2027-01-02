@@ -248,6 +248,8 @@ void main() {
     await tester.tap(find.byKey(const Key('details-toggle')));
     await tester.pump();
     expect(find.textContaining('No route to host'), findsOneWidget);
+    // 连不上时也要能看到正在尝试的地址，便于排查
+    expect(find.text('http://192.168.1.5:8090'), findsOneWidget);
     await tearDownController(tester, c);
   });
 
