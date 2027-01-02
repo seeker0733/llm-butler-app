@@ -11,12 +11,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/chat/chat_controller.dart';
 import '../../core/models/chat_message.dart';
+import '../../core/share/share_service.dart';
+import '../share/share_notice.dart';
 
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key, required this.controller, this.title = '对话'});
+  const ChatPage({
+    super.key,
+    required this.controller,
+    this.title = '对话',
+    this.shareService,
+  });
 
   final ChatController controller;
   final String title;
+
+  /// 测试注入用：自定义分享服务；默认调用系统分享面板。
+  final ShareService? shareService;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -25,6 +35,7 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  late final ShareService _share = widget.shareService ?? ShareService();
 
   @override
   void initState() {
@@ -106,6 +117,11 @@ class _ChatPageState extends State<ChatPage> {
                         onRetry: () => unawaited(widget.controller.retry(m)),
                         onDelete: () =>
                             widget.controller.deleteMessage(m.id),
+                        onShare: m.content.trim().isEmpty
+                            ? null
+                            : () => unawaited(shareWithNotice(
+                                context, _share, m.content,
+                                subject: 'llm-butler 回答')),
                       );
                     },
                   );
@@ -195,6 +211,7 @@ class _MessageTile extends StatelessWidget {
     required this.streaming,
     required this.onRetry,
     required this.onDelete,
+    this.onShare,
   });
 
   final ChatMessage message;
@@ -202,6 +219,7 @@ class _MessageTile extends StatelessWidget {
   final bool streaming;
   final VoidCallback onRetry;
   final VoidCallback onDelete;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -251,6 +269,7 @@ class _MessageTile extends StatelessWidget {
             canRetry: message.canRetry && isLast && !streaming,
             onRetry: onRetry,
             onDelete: streaming ? null : onDelete,
+            onShare: onShare,
           ),
         ],
       ),
@@ -376,12 +395,14 @@ class _ActionBar extends StatelessWidget {
     required this.canRetry,
     required this.onRetry,
     required this.onDelete,
+    this.onShare,
   });
 
   final ChatMessage message;
   final bool canRetry;
   final VoidCallback onRetry;
   final VoidCallback? onDelete;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -400,6 +421,13 @@ class _ActionBar extends StatelessWidget {
                 .showSnackBar(const SnackBar(content: Text('已复制')));
           },
         ),
+        if (onShare != null)
+          _Action(
+            key: const Key('msg-share'),
+            icon: Icons.share_outlined,
+            label: '分享',
+            onTap: onShare!,
+          ),
         if (canRetry)
           _Action(
             key: const Key('msg-retry'),

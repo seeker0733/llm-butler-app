@@ -22,6 +22,12 @@ llm-butler 的移动端 App（开发中）。连接部署在用户自有主机�
 - 完成回执：扫描行数、命中行数、返回行数、是否触达 2 万行 / 50 列上限、是否按 limit 截断、执行耗时（毫秒）；完成与否由端侧工具判定，不由模型自述。
 - 明细数据不出手机；导出新表、OCR 拍表属 P2b。
 
+## 系统分享
+
+- 对话回答（仅正文，不含思考过程）与表格统计结果（Markdown 表格 + 说明 + 完成回执）可经系统分享面板外发（iOS 分享面板 / Android Intent）。
+- 只调用系统分享面板，把内容发给用户指定的联系人或应用；不经接入层与任何自有服务器，不内置第三方云存储或公有 AI 通道。
+- 首次分享前弹一次中文轻提示（说明去向），确认后不再重复提示（本地记录，不上传）；取消则不分享且下次仍提示。
+
 ## 项目结构
 
 ```
@@ -55,7 +61,9 @@ lib/
 │   │   ├── table_executor.dart     # 确定性执行（筛选/分组/聚合/排序/截断）
 │   │   ├── table_receipt.dart      # 完成回执
 │   │   ├── table_plan_generator.dart # 表头+需求 → 主机模型生成计划
-│   │   └── table_controller.dart   # 表格流程状态机
+│   │   ├── table_controller.dart   # 表格流程状态机
+│   │   └── table_share.dart        # 表格结果分享文本（Markdown + 回执）
+│   ├── share/share_service.dart    # 系统分享服务（share_plus 适配、首次提示标记）
 │   ├── status/
 │   │   ├── host_status.dart        # /v1/status 解析（结论层 + 技术指标 + 身份块）
 │   │   └── connection_controller.dart # 连接状态中枢：端点/链路/主机/视觉能力
@@ -73,7 +81,8 @@ lib/
 │   ├── bind/bind_dialog.dart       # 绑定对话框（粘贴连接串，申请码走审批流）
 │   ├── chat/chat_page.dart         # 对话页：流式渲染、思考折叠、停止/重试、元数据与操作条
 │   ├── admin/admin_page.dart       # 管理页：概览（多主机聚合）/ 待审批 / 设备（仅管理员可见入口）
-│   └── table/table_page.dart       # 表格页：须知、概览、需求输入、计划、结果与回执
+│   ├── table/table_page.dart       # 表格页：须知、概览、需求输入、计划、结果与回执
+│   └── share/share_notice.dart     # 首次分享中文轻提示与统一分享入口
 └── main.dart
 ```
 

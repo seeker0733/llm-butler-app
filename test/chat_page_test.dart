@@ -2,12 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:llm_butler_app/core/chat/chat_controller.dart';
 import 'package:llm_butler_app/core/chat/chat_transport.dart';
 import 'package:llm_butler_app/core/secure/secure_store.dart';
+import 'package:llm_butler_app/core/share/share_service.dart';
 import 'package:llm_butler_app/core/store/session_store.dart';
 import 'package:llm_butler_app/features/chat/chat_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chat_controller_test.dart' show FakeChatTransport;
+import 'share_service_test.dart' show FakeSharePlatform;
 
 Future<ChatController> makeChatController(FakeChatTransport t) async {
   SharedPreferences.setMockInitialValues({});
@@ -22,8 +24,10 @@ Future<ChatController> makeChatController(FakeChatTransport t) async {
   );
 }
 
-Future<void> pumpChat(WidgetTester tester, ChatController c) async {
-  await tester.pumpWidget(MaterialApp(home: ChatPage(controller: c)));
+Future<void> pumpChat(WidgetTester tester, ChatController c,
+    {ShareService? share}) async {
+  await tester.pumpWidget(MaterialApp(
+      home: ChatPage(controller: c, shareService: share)));
   await tester.pump();
   await tester.pump();
 }
@@ -152,6 +156,47 @@ void main() {
     await tester.pump();
     expect(find.text('问题'), findsOneWidget, reason: '用户消息保留');
     expect(find.text('失败'), findsNothing);
+    await disposeChat(tester, c);
+  });
+
+  testWidgets('助手消息可分享：首次弹出分享说明，确认后仅分享正文（不含思考）', (tester) async {
+    final t = FakeChatTransport();
+    final c = await makeChatController(t);
+    final p = FakeSharePlatform();
+    final share = ShareService(platform: p);
+    await pumpChat(tester, c, share: share);
+
+    await tester.enterText(find.byKey(const Key('chat-input')), '你好');
+    await tester.tap(find.byKey(const Key('chat-send')));
+    await tester.pump();
+    t.emit(const ChatEvent.reasoningDelta('内部思考内容'));
+    t.emit(const ChatEvent.contentDelta('这是回答正文'));
+    t.emit(const ChatEvent.finishReason('stop'));
+    t.emit(const ChatEvent.done());
+    await t.close();
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byKey(const Key('msg-share')), findsOneWidget);
+
+    // 首次：弹中文轻提示
+    await tester.tap(find.byKey(const Key('msg-share')));
+    await tester.pumpAndSettle();
+    expect(find.text('分享说明'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('share-notice-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(p.calls, hasLength(1));
+    expect(p.calls.single.$1, '这是回答正文');
+    expect(p.calls.single.$1, isNot(contains('内部思考内容')));
+    expect(p.calls.single.$2, 'llm-butler 回答');
+    expect(await share.noticeShown, isTrue);
+
+    // 再次分享：不再弹提示
+    await tester.tap(find.byKey(const Key('msg-share')));
+    await tester.pumpAndSettle();
+    expect(find.text('分享说明'), findsNothing);
+    expect(p.calls, hasLength(2));
     await disposeChat(tester, c);
   });
 }

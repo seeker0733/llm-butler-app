@@ -2,10 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:llm_butler_app/core/chat/chat_transport.dart';
+import 'package:llm_butler_app/core/share/share_service.dart';
 import 'package:llm_butler_app/core/table/table_controller.dart';
 import 'package:llm_butler_app/features/table/table_page.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'share_service_test.dart' show FakeSharePlatform;
 import 'table_fixtures.dart';
 import 'table_plan_generator_test.dart' show FakeChatTransport;
 
@@ -21,9 +24,10 @@ Future<void> pumpTable(
   WidgetTester tester,
   TableController c, {
   TableFilePick? picker,
+  ShareService? share,
 }) async {
   await tester.pumpWidget(MaterialApp(
-    home: TablePage(controller: c, filePicker: picker),
+    home: TablePage(controller: c, filePicker: picker, shareService: share),
   ));
   await tester.pump();
 }
@@ -253,6 +257,54 @@ void main() {
     expect(find.byKey(const Key('table-file-card')), findsNothing);
     expect(find.byKey(const Key('table-notice')), findsOneWidget);
     expect(find.byKey(const Key('table-reset-btn')), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('分享结果：首次中文轻提示后调用系统分享，文本含 Markdown 表格与回执', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final t = FakeChatTransport([
+      const ChatEvent.contentDelta(
+          '{"group_by": ["部门"], "agg": {"金额": "sum"}, "sort_by": "金额_sum", "desc": true}'),
+      const ChatEvent.done(),
+    ]);
+    final c = makeCtrl(t);
+    final sp = FakeSharePlatform();
+    final share = ShareService(platform: sp);
+    final picker = pickerOf('销售.csv', csv);
+    await pumpTable(tester, c, picker: picker, share: share);
+
+    await tester.tap(find.byKey(const Key('table-pick-btn')));
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const Key('table-need-input')));
+    await tester.enterText(find.byKey(const Key('table-need-input')), '各部门金额合计');
+    await scrollTo(tester, find.byKey(const Key('table-analyze-btn')));
+    await tester.tap(find.byKey(const Key('table-analyze-btn')));
+    await tester.pumpAndSettle();
+
+    await scrollTo(tester, find.byKey(const Key('table-share-btn')));
+    await tester.tap(find.byKey(const Key('table-share-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('分享说明'), findsOneWidget);
+    expect(sp.calls, isEmpty, reason: '提示确认前不调用系统分享');
+
+    await tester.tap(find.byKey(const Key('share-notice-confirm')));
+    await tester.pumpAndSettle();
+    expect(sp.calls, hasLength(1));
+    final text = sp.calls.single.$1;
+    expect(text, contains('【表格统计结果】销售.csv · 工作表 销售.csv'));
+    expect(text, contains('| 部门 | 金额_sum |'));
+    expect(text, contains('| --- | --- |'));
+    expect(text, contains('| 销售 | 400 |'));
+    expect(text, contains('| 技术 | 200 |'));
+    expect(text, contains('回执：已扫描 3 行，命中 3 行，返回 2 行'));
+    expect(sp.calls.single.$2, '表格统计结果');
+
+    // 再次分享不再弹提示
+    await scrollTo(tester, find.byKey(const Key('table-share-btn')));
+    await tester.tap(find.byKey(const Key('table-share-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('分享说明'), findsNothing);
+    expect(sp.calls, hasLength(2));
     await unmount(tester);
   });
 }

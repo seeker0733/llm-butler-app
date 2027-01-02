@@ -8,10 +8,13 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/share/share_service.dart';
 import '../../core/table/table_controller.dart';
 import '../../core/table/table_limits.dart';
 import '../../core/table/table_overview.dart';
 import '../../core/table/table_plan.dart';
+import '../../core/table/table_share.dart';
+import '../share/share_notice.dart';
 
 /// 用户选中的表格文件（文件名 + 字节）。
 class TablePickedFile {
@@ -34,12 +37,20 @@ Future<TablePickedFile?> pickTableFile() async {
 }
 
 class TablePage extends StatefulWidget {
-  const TablePage({super.key, required this.controller, this.filePicker});
+  const TablePage({
+    super.key,
+    required this.controller,
+    this.filePicker,
+    this.shareService,
+  });
 
   final TableController controller;
 
   /// 测试注入用：自定义文件选择；默认调用系统文件选择器。
   final TableFilePick? filePicker;
+
+  /// 测试注入用：自定义分享服务；默认调用系统分享面板。
+  final ShareService? shareService;
 
   @override
   State<TablePage> createState() => _TablePageState();
@@ -47,6 +58,7 @@ class TablePage extends StatefulWidget {
 
 class _TablePageState extends State<TablePage> {
   final _needCtrl = TextEditingController();
+  late final ShareService _share = widget.shareService ?? ShareService();
   bool _showStats = false;
   bool _picking = false;
 
@@ -249,6 +261,30 @@ class _TablePageState extends State<TablePage> {
                   _ReceiptCard(
                     summary: c.receipt!.summary,
                     badges: c.receipt!.limitBadges,
+                  ),
+                ],
+                if (c.result != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      key: const Key('table-share-btn'),
+                      onPressed: () => unawaited(shareWithNotice(
+                        context,
+                        _share,
+                        buildTableShareText(
+                          fileName: data.fileName,
+                          sheetName: sheet.name,
+                          headers: c.result!.headers,
+                          rows: c.result!.rows,
+                          notes: c.result!.notes,
+                          receiptSummary: c.receipt?.summary,
+                        ),
+                        subject: '表格统计结果',
+                      )),
+                      icon: const Icon(Icons.share_outlined),
+                      label: const Text('分享结果'),
+                    ),
                   ),
                 ],
               ],
