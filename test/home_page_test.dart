@@ -98,6 +98,26 @@ void main() {
     expect(find.byKey(const Key('bind-open-btn')), findsOneWidget);
     expect(find.byKey(const Key('conclusion-title')), findsNothing);
     expect(find.byKey(const Key('chat-open-btn')), findsNothing);
+    expect(find.byKey(const Key('table-open-btn')), findsNothing);
+    await tearDownController(tester, c);
+  });
+
+  testWidgets('已绑定：表格入口可打开表格页', (tester) async {
+    final c = await makeController();
+    await tester.pumpWidget(MaterialApp(
+      home: HomePage(
+        controller: c,
+        tablePageBuilder: (context, ctrl) =>
+            const Scaffold(body: Center(child: Text('表格页占位'))),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('table-open-btn')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('table-open-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('表格页占位'), findsOneWidget);
     await tearDownController(tester, c);
   });
 

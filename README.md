@@ -14,6 +14,14 @@ llm-butler 的移动端 App（开发中）。连接部署在用户自有主机�
 - 本 App 要求服务端版本 ≥ v0.3.0（接入协议 `protocol_version: 1`）。
 - 协议要点：扫码绑定走一次性申请码 + owner 批准；设备凭 nonce 一次性领取令牌；控制面（状态/审批/踢人）不占模型槽位、与业务面故障域隔离。
 
+## 端侧表格
+
+- 支持格式：CSV / TSV / XLSX / ODS（纯 Dart 解析）；**不支持旧版 `.xls`**，选择前明示并提示另存为 `.xlsx` 或 `.csv`。
+- 单表上限：**2 万行 × 50 列**，超出即截断并在页面与回执中标注；上限在选文件前告知。
+- 流程：解析与概览 → 输入自然语言需求 → 只把「表头 + 需求」发给主机模型生成受限 JSON 计划 → 端侧白名单校验（仅允许筛选/分组/聚合/排序/截断，拒绝未知字段与编造列名）→ Dart 确定性执行（语义对齐服务端 `table.py` 的 `query()`）→ 结果表与完成回执。
+- 完成回执：扫描行数、命中行数、返回行数、是否触达 2 万行 / 50 列上限、是否按 limit 截断、执行耗时（毫秒）；完成与否由端侧工具判定，不由模型自述。
+- 明细数据不出手机；导出新表、OCR 拍表属 P2b。
+
 ## 项目结构
 
 ```
@@ -33,6 +41,21 @@ lib/
 │   ├── admin/
 │   │   ├── admin_api.dart          # /admin/* 接口封装（设备/申请/审批/踢人/状态）
 │   │   └── admin_controller.dart   # 管理状态 + 多主机聚合视图（按 host_id 分组）
+│   ├── table/
+│   │   ├── table_limits.dart       # 上限（2 万行 / 50 列）、格式识别、中文异常
+│   │   ├── table_sheet.dart        # 工作表模型与读取结果（含上限触达标记）
+│   │   ├── csv_parser.dart         # CSV/TSV 解析（引号/换行/分隔符嗅探）
+│   │   ├── sheet_builder.dart      # 表头去重补齐、尾随空行裁剪、上限截断
+│   │   ├── xlsx_reader.dart        # XLSX 纯 Dart 解析（archive + xml）
+│   │   ├── ods_reader.dart         # ODS 纯 Dart 解析（重复行列展开）
+│   │   ├── table_reader.dart       # 按扩展名分派读取入口
+│   │   ├── table_math.dart         # 数值解析与格式化
+│   │   ├── table_overview.dart     # 概览：规模 / 预览 / 列统计
+│   │   ├── table_plan.dart         # 受限计划模型与白名单校验
+│   │   ├── table_executor.dart     # 确定性执行（筛选/分组/聚合/排序/截断）
+│   │   ├── table_receipt.dart      # 完成回执
+│   │   ├── table_plan_generator.dart # 表头+需求 → 主机模型生成计划
+│   │   └── table_controller.dart   # 表格流程状态机
 │   ├── status/
 │   │   ├── host_status.dart        # /v1/status 解析（结论层 + 技术指标 + 身份块）
 │   │   └── connection_controller.dart # 连接状态中枢：端点/链路/主机/视觉能力
@@ -49,7 +72,8 @@ lib/
 │   ├── home/home_page.dart         # 首页：状态卡片（双层渐进披露）+ 视觉门禁
 │   ├── bind/bind_dialog.dart       # 绑定对话框（粘贴连接串，申请码走审批流）
 │   ├── chat/chat_page.dart         # 对话页：流式渲染、思考折叠、停止/重试、元数据与操作条
-│   └── admin/admin_page.dart       # 管理页：概览（多主机聚合）/ 待审批 / 设备（仅管理员可见入口）
+│   ├── admin/admin_page.dart       # 管理页：概览（多主机聚合）/ 待审批 / 设备（仅管理员可见入口）
+│   └── table/table_page.dart       # 表格页：须知、概览、需求输入、计划、结果与回执
 └── main.dart
 ```
 

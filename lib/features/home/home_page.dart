@@ -15,14 +15,19 @@ import '../../core/network/link_type.dart';
 import '../../core/secure/secure_store.dart';
 import '../../core/status/connection_controller.dart';
 import '../../core/store/session_store.dart';
+import '../../core/table/table_controller.dart';
 import '../admin/admin_page.dart';
 import '../bind/bind_dialog.dart';
 import '../chat/chat_page.dart';
+import '../table/table_page.dart';
 
 typedef ChatPageBuilder = Widget Function(
     BuildContext context, ConnectionController controller);
 
 typedef AdminPageBuilder = Widget Function(
+    BuildContext context, ConnectionController controller);
+
+typedef TablePageBuilder = Widget Function(
     BuildContext context, ConnectionController controller);
 
 class HomePage extends StatelessWidget {
@@ -31,6 +36,7 @@ class HomePage extends StatelessWidget {
     required this.controller,
     this.chatPageBuilder,
     this.adminPageBuilder,
+    this.tablePageBuilder,
   });
 
   final ConnectionController controller;
@@ -40,6 +46,9 @@ class HomePage extends StatelessWidget {
 
   /// 测试注入用：自定义管理页构造；默认装配真实管理接口。
   final AdminPageBuilder? adminPageBuilder;
+
+  /// 测试注入用：自定义表格页构造；默认装配真实表格控制器。
+  final TablePageBuilder? tablePageBuilder;
 
   void _openChat(BuildContext context) {
     final ep = controller.endpoint;
@@ -79,6 +88,20 @@ class HomePage extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
+  void _openTable(BuildContext context) {
+    final ep = controller.endpoint;
+    if (ep == null) return;
+    final page = tablePageBuilder?.call(context, controller) ??
+        TablePage(
+          controller: TableController(
+            baseUrl: ep.primary!.url,
+            token: ep.token,
+            model: controller.host?.model ?? ep.model ?? 'local',
+          ),
+        );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -95,6 +118,13 @@ class HomePage extends StatelessWidget {
                   tooltip: '管理',
                   icon: const Icon(Icons.admin_panel_settings_outlined),
                   onPressed: () => _openAdmin(context),
+                ),
+              if (ep != null)
+                IconButton(
+                  key: const Key('table-open-btn'),
+                  tooltip: '表格',
+                  icon: const Icon(Icons.table_chart_outlined),
+                  onPressed: () => _openTable(context),
                 ),
               if (ep != null)
                 IconButton(
