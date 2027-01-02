@@ -1,13 +1,22 @@
 # llm-butler-app
 
-llm-butler 的移动端 App（开发中）。连接部署在用户自有主机上的 llm-butler 私有服务，扫码绑定、对话、看状态、管设备。
+> 本地私有大模型的移动端 App：**扫码绑定、随时对话、端侧表格分析。**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Platform: iOS | Android](https://img.shields.io/badge/Platform-iOS%20%7C%20Android-blue.svg)](#)
+[![Flutter: 3.50+](https://img.shields.io/badge/Flutter-3.50%2B-02569B.svg?logo=flutter&logoColor=white)](#)
+[![Tests](https://github.com/seeker0733/llm-butler-app/actions/workflows/tests.yml/badge.svg)](https://github.com/seeker0733/llm-butler-app/actions/workflows/tests.yml)
+[![Status: P2a MVP](https://img.shields.io/badge/Status-P2a%20MVP-orange.svg)](https://github.com/seeker0733/llm-butler/releases)
+
+`llm-butler-app` 连接部署在你自有主机上的 `llm-butler` 私有服务：扫码绑定、流式对话、端侧表格分析、管理员面板与系统分享。明细数据留在手机与自有主机之间，不经过第三方云。
 
 - 主仓（服务端与 CLI）：<https://github.com/seeker0733/llm-butler>
-- 许可：MIT
+
+---
 
 ## 状态
 
-开发中，尚未发布可用版本。当前进展与计划见主仓 README 与 releases。
+P2a MVP 开发中，尚未发布 App 版本。当前进展与计划见主仓 README 与 releases。
 
 ## 版本适配
 
@@ -77,9 +86,11 @@ lib/
 │       ├── link_monitor.dart       # 心跳监视器：RTT 采样、断线重试、立即重探
 │       └── endpoint_store.dart     # 端点注册表持久化
 ├── features/
-│   ├── home/home_page.dart         # 首页：状态卡片（双层渐进披露）+ 视觉门禁
+│   ├── shell/                      # 主框架：对话优先 + ☰ 抽屉 + 顶栏状态点 + 品牌标记
+│   ├── home/home_page.dart         # 旧状态页：状态卡片（双层渐进披露）+ 视觉门禁
 │   ├── bind/bind_dialog.dart       # 绑定对话框（粘贴连接串，申请码走审批流）
-│   ├── chat/chat_page.dart         # 对话页：流式渲染、思考折叠、停止/重试、元数据与操作条
+│   ├── chat/chat_page.dart         # 对话页：流式渲染、Markdown、思考折叠、停止/重试、分享
+│   ├── theme/theme_page.dart       # 外观与主题：跟随系统 + 三套主题
 │   ├── admin/admin_page.dart       # 管理页：概览（多主机聚合）/ 待审批 / 设备（仅管理员可见入口）
 │   ├── table/table_page.dart       # 表格页：须知、概览、需求输入、计划、结果与回执
 │   └── share/share_notice.dart     # 首次分享中文轻提示与统一分享入口
@@ -92,3 +103,7 @@ lib/
 flutter test     # 全量测试
 flutter analyze  # 静态检查
 ```
+
+## License
+
+MIT，见 [LICENSE](LICENSE)。
