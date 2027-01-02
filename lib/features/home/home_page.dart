@@ -11,8 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/admin/admin_api.dart';
 import '../../core/admin/admin_controller.dart';
 import '../../core/chat/chat_controller.dart';
-import '../../core/chat/chat_transport.dart';
 import '../../core/network/link_monitor.dart';
+import '../../core/network/native_http.dart';
 import '../../core/network/link_type.dart';
 import '../../core/secure/secure_store.dart';
 import '../../core/status/connection_controller.dart';
@@ -59,7 +59,7 @@ class HomePage extends StatelessWidget {
         ChatPage(
           title: '对话 · ${ep.displayName}',
           controller: ChatController(
-            transport: IOChatTransport(),
+            transport: AppTransports.chat,
             sessionStore: SessionStore(secure: FlutterSecureStore()),
             baseUrl: ep.primary!.url,
             token: ep.token,

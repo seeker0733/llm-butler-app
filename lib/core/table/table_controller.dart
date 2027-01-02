@@ -5,6 +5,7 @@ library;
 import 'package:flutter/foundation.dart';
 
 import '../chat/chat_transport.dart';
+import '../network/native_http.dart';
 import 'table_executor.dart';
 import 'table_limits.dart';
 import 'table_overview.dart';
@@ -23,7 +24,7 @@ class TableController extends ChangeNotifier {
     required this.model,
     ChatTransport? transport,
     this.idFactory,
-  }) : transport = transport ?? IOChatTransport();
+  }) : transport = transport ?? AppTransports.chat;
 
   final String baseUrl;
   final String token;

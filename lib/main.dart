@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/api/api_client.dart';
 import 'core/network/endpoint_store.dart';
+import 'core/network/native_http.dart';
 import 'core/network/prober.dart';
 import 'core/secure/secure_store.dart';
 import 'core/secure/token_vault.dart';
@@ -28,8 +29,8 @@ class _LlmButlerAppState extends State<LlmButlerApp> {
     super.initState();
     _controller = ConnectionController(
       store: EndpointStore(vault: TokenVault(FlutterSecureStore())),
-      api: ApiClient(transport: IOApiTransport()),
-      prober: Prober(transport: IOProbeTransport()),
+      api: ApiClient(transport: AppTransports.api),
+      prober: Prober(transport: AppTransports.prober),
     )..init();
   }
 

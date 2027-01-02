@@ -81,7 +81,7 @@ class IOChatTransport implements ChatTransport {
       if (resp.statusCode != 200) {
         final text =
             await resp.transform(const Utf8Decoder()).fold<String>('', (a, b) => a + b);
-        yield ChatEvent.error(_errorMessage(resp.statusCode, text),
+        yield ChatEvent.error(sseErrorMessage(resp.statusCode, text),
             statusCode: resp.statusCode);
         return;
       }
@@ -93,45 +93,8 @@ class IOChatTransport implements ChatTransport {
 
       final lines = resp.transform(const Utf8Decoder()).transform(const LineSplitter());
       await for (final line in lines) {
-        final l = line.trim();
-        if (l.isEmpty || !l.startsWith('data:')) continue;
-        final payload = l.substring(5).trim();
-        if (payload == '[DONE]') {
-          yield const ChatEvent.done();
-          continue;
-        }
-        Map<String, dynamic> j;
-        try {
-          final v = jsonDecode(payload);
-          if (v is! Map<String, dynamic>) continue;
-          j = v;
-        } catch (_) {
-          continue; // 非法片段跳过
-        }
-        final err = j['error'];
-        if (err != null) {
-          final msg = err is Map ? (err['message'] ?? '$err').toString() : '$err';
-          yield ChatEvent.error(msg);
-          continue;
-        }
-        final choices = j['choices'];
-        if (choices is List && choices.isNotEmpty && choices.first is Map) {
-          final c0 = choices.first as Map;
-          final delta = c0['delta'];
-          if (delta is Map) {
-            final rc = delta['reasoning_content'];
-            if (rc is String && rc.isNotEmpty) {
-              yield ChatEvent.reasoningDelta(rc);
-            }
-            final ct = delta['content'];
-            if (ct is String && ct.isNotEmpty) {
-              yield ChatEvent.contentDelta(ct);
-            }
-          }
-          final fr = c0['finish_reason'];
-          if (fr is String && fr.isNotEmpty) {
-            yield ChatEvent.finishReason(fr);
-          }
+        for (final ev in parseSseDataLine(line)) {
+          yield ev;
         }
       }
     } on TimeoutException {
@@ -146,15 +109,59 @@ class IOChatTransport implements ChatTransport {
       client.close(force: true);
     }
   }
+}
 
-  static String _errorMessage(int code, String body) {
-    try {
-      final j = jsonDecode(body);
-      if (j is Map) {
-        final m = j['error'] ?? j['message'];
-        if (m != null) return '$m';
-      }
-    } catch (_) {/* 非 JSON 错误体 */}
-    return '主机返回 $code';
+/// 解析一条 SSE `data:` 行；非数据行或非法片段返回空列表。
+/// dart:io 与 iOS 原生 URLSession 传输共用，保证两种链路语义一致。
+List<ChatEvent> parseSseDataLine(String rawLine) {
+  final l = rawLine.trim();
+  if (l.isEmpty || !l.startsWith('data:')) return const [];
+  final payload = l.substring(5).trim();
+  if (payload == '[DONE]') return const [ChatEvent.done()];
+  Map<String, dynamic> j;
+  try {
+    final v = jsonDecode(payload);
+    if (v is! Map<String, dynamic>) return const [];
+    j = v;
+  } catch (_) {
+    return const []; // 非法片段跳过
   }
+  final err = j['error'];
+  if (err != null) {
+    final msg = err is Map ? (err['message'] ?? '$err').toString() : '$err';
+    return [ChatEvent.error(msg)];
+  }
+  final out = <ChatEvent>[];
+  final choices = j['choices'];
+  if (choices is List && choices.isNotEmpty && choices.first is Map) {
+    final c0 = choices.first as Map;
+    final delta = c0['delta'];
+    if (delta is Map) {
+      final rc = delta['reasoning_content'];
+      if (rc is String && rc.isNotEmpty) {
+        out.add(ChatEvent.reasoningDelta(rc));
+      }
+      final ct = delta['content'];
+      if (ct is String && ct.isNotEmpty) {
+        out.add(ChatEvent.contentDelta(ct));
+      }
+    }
+    final fr = c0['finish_reason'];
+    if (fr is String && fr.isNotEmpty) {
+      out.add(ChatEvent.finishReason(fr));
+    }
+  }
+  return out;
+}
+
+/// 从 HTTP 错误响应体提取面向用户的中文原因。
+String sseErrorMessage(int code, String body) {
+  try {
+    final j = jsonDecode(body);
+    if (j is Map) {
+      final m = j['error'] ?? j['message'];
+      if (m != null) return '$m';
+    }
+  } catch (_) {/* 非 JSON 错误体 */}
+  return '主机返回 $code';
 }
